@@ -1,0 +1,12 @@
+{
+  "name": "expense-tracker-plus",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ExpenseTracker+ Web Application",
+  "scripts": {
+    "build": "flutter build web --release"
+  },
+  "devDependencies": {
+    "netlify-plugin-flutter": "^0.0.12"
+  }
+}
