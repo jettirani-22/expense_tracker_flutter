@@ -1,50 +1,32 @@
 /// Supabase configuration file.
 ///
-/// Priority order for resolution:
-/// 1. Compile-time environment variables passed via `--dart-define`:
-///    `--dart-define=SUPABASE_URL=...`
-///    `--dart-define=SUPABASE_PUBLISHABLE_KEY=...` (or `SUPABASE_ANON_KEY`)
-/// 2. Embedded fallback credentials for development/testing.
+/// Values are read exclusively from compile-time environment variables
+/// passed via `--dart-define` or `--dart-define-from-file`:
 ///
-/// NOTE: Never expose or use secret/service_role keys on client applications.
+/// In Netlify / CI:
+///   --dart-define=SUPABASE_URL=$SUPABASE_URL
+///   --dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY
+///
+/// In Local Development:
+///   Option 1: flutter run --dart-define-from-file=.env
+///   Option 2: flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_PUBLISHABLE_KEY=...
+///
+/// NOTE: Never expose or commit secret/service_role keys on client applications.
 class SupabaseConfig {
   SupabaseConfig._();
 
-  // 1. Compile-time environment variables (must be `const`)
+  // Compile-time environment variables (must be `const`)
   static const String _envUrl = String.fromEnvironment('SUPABASE_URL');
-  static const String _envPublishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-  static const String _envAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-
-  // 2. Verified fallback credentials
-  static const String _fallbackUrl = 'https://zqzhiwseqoknwairrvrm.supabase.co';
-  static const String _fallbackKey = 'sb_publishable_FtGln0FzSwKTJC4NKy6HAg_CyXC34M_';
+  static const String _envPublishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+    defaultValue: String.fromEnvironment('SUPABASE_ANON_KEY'),
+  );
 
   /// Resolved, normalized Supabase Project URL
-  static String get supabaseUrl {
-    String url = _cleanString(_envUrl);
-    if (url.isEmpty || _isPlaceholder(url)) {
-      url = _fallbackUrl;
-    }
-
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      // Remove trailing slash if present
-      return url.endsWith('/') ? url.substring(0, url.length - 1) : url;
-    }
-    // If only project ID was provided (e.g. zqzhiwseqoknwairrvrm), construct HTTPS URL
-    return 'https://$url.supabase.co';
-  }
+  static String get supabaseUrl => normalizeUrl(_envUrl);
 
   /// Resolved Supabase Publishable / Anon Client Key
-  static String get supabasePublishableKey {
-    String key = _cleanString(_envPublishableKey);
-    if (key.isEmpty || _isPlaceholder(key)) {
-      key = _cleanString(_envAnonKey);
-    }
-    if (key.isEmpty || _isPlaceholder(key)) {
-      key = _fallbackKey;
-    }
-    return key;
-  }
+  static String get supabasePublishableKey => cleanString(_envPublishableKey);
 
   /// Backward-compatible alias
   static String get supabaseAnonKey => supabasePublishableKey;
@@ -55,8 +37,8 @@ class SupabaseConfig {
     final key = supabasePublishableKey;
     return url.isNotEmpty &&
         key.isNotEmpty &&
-        !_isPlaceholder(url) &&
-        !_isPlaceholder(key);
+        !isPlaceholder(url) &&
+        !isPlaceholder(key);
   }
 
   /// Safe diagnostic validation that reports status WITHOUT leaking secret/key values
@@ -64,8 +46,8 @@ class SupabaseConfig {
     final url = supabaseUrl;
     final key = supabasePublishableKey;
 
-    final hasEnvUrl = _cleanString(_envUrl).isNotEmpty;
-    final hasEnvKey = _cleanString(_envPublishableKey).isNotEmpty || _cleanString(_envAnonKey).isNotEmpty;
+    final hasEnvUrl = cleanString(_envUrl).isNotEmpty;
+    final hasEnvKey = cleanString(_envPublishableKey).isNotEmpty;
 
     return {
       'isConfigured': isConfigured,
@@ -73,14 +55,26 @@ class SupabaseConfig {
       'urlSchemeValid': url.startsWith('https://'),
       'hasKey': key.isNotEmpty,
       'keyLength': key.length,
-      'keyPrefix': key.length >= 15 ? key.substring(0, 15) : 'invalid_length',
-      'source': (hasEnvUrl && hasEnvKey) ? 'dart-define environment' : 'fallback credentials',
+      'keyPrefix': key.length >= 15 ? key.substring(0, 15) : (key.isNotEmpty ? 'configured' : 'none'),
+      'source': (hasEnvUrl && hasEnvKey) ? 'dart-define environment' : (isConfigured ? 'environment' : 'unconfigured'),
     };
   }
 
-  static String _cleanString(String value) {
+  /// Normalizes a raw Supabase project URL or project ref
+  static String normalizeUrl(String raw) {
+    final cleaned = cleanString(raw);
+    if (cleaned.isEmpty || isPlaceholder(cleaned)) {
+      return '';
+    }
+    if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+      return cleaned.endsWith('/') ? cleaned.substring(0, cleaned.length - 1) : cleaned;
+    }
+    return 'https://$cleaned.supabase.co';
+  }
+
+  /// Cleans strings passed via command line or environment (trims quotes and whitespace)
+  static String cleanString(String value) {
     var trimmed = value.trim();
-    // Strip accidental wrapping quotes (e.g., if passed as '"value"' in shell)
     if (trimmed.length >= 2) {
       if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
           (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
@@ -90,7 +84,8 @@ class SupabaseConfig {
     return trimmed;
   }
 
-  static bool _isPlaceholder(String val) {
+  /// Detects common placeholder values
+  static bool isPlaceholder(String val) {
     final upper = val.toUpperCase();
     return upper.contains('YOUR_SUPABASE') ||
         upper == 'UNDEFINED' ||
