@@ -1,11 +1,6 @@
-[[plugins]]
-  package = "netlify-plugin-flutter"
-  [plugins.inputs]
-    channel = "stable"
-
 [build]
-  command = "flutter build web --release --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
   publish = "build/web"
+  command = "if [ -d \"flutter\" ]; then cd flutter && git pull && cd ..; else git clone -b stable https://github.com/flutter/flutter.git --depth 1; fi && flutter/bin/flutter build web --release --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
 
 [[redirects]]
   from = "/*"
