@@ -1,0 +1,21 @@
+Open the extracted folder (the folder containing pubspec.yaml) in Android Studio.
+
+In Android Studio Terminal, run these commands one at a time:
+
+flutter doctor -v
+flutter pub get
+dart format .
+flutter analyze
+flutter test
+flutter devices
+flutter run
+
+To build a release APK:
+flutter build apk --release
+
+APK location:
+build/app/outputs/flutter-apk/app-release.apk
+
+If more than one device is connected:
+flutter run -d DEVICE_ID
+Replace DEVICE_ID with an ID shown by `flutter devices`.
