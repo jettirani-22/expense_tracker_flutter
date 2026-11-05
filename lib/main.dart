@@ -13,20 +13,23 @@ import 'theme/app_colors.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase only if valid configuration credentials are provided
+  // Initialize Supabase with safe diagnostics (no secret exposure)
   if (SupabaseConfig.isConfigured) {
     try {
+      final diag = SupabaseConfig.getDiagnosticStatus();
+      debugPrint('[Supabase] Initializing: source=${diag['source']}, urlSchemeValid=${diag['urlSchemeValid']}, keyLength=${diag['keyLength']}, prefix=${diag['keyPrefix']}');
+
       await Supabase.initialize(
         url: SupabaseConfig.supabaseUrl,
         publishableKey: SupabaseConfig.supabasePublishableKey,
       );
+      debugPrint('[Supabase] Successfully initialized client');
     } catch (e) {
-      debugPrint('Supabase initialization error: $e');
+      debugPrint('[Supabase] Initialization error: $e');
     }
   } else {
     debugPrint(
-      'Notice: SupabaseConfig not yet configured with your Project URL & Publishable Key. '
-      'Local offline storage will be used until credentials are provided.',
+      '[Supabase] Warning: Missing or invalid credentials. Diagnostic: ${SupabaseConfig.getDiagnosticStatus()}',
     );
   }
 

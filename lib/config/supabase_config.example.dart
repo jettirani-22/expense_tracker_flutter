@@ -1,62 +1,97 @@
 /// Example Supabase Configuration Template
 ///
-/// Supports:
-/// 1. Environment variables at build time (for Netlify/Vercel/CI deployments):
-///    `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_PUBLISHABLE_KEY=...`
-/// 2. Local fallback credentials for offline/local development without build flags.
+/// Priority order for resolution:
+/// 1. Compile-time environment variables passed via `--dart-define`:
+///    `--dart-define=SUPABASE_URL=...`
+///    `--dart-define=SUPABASE_PUBLISHABLE_KEY=...` (or `SUPABASE_ANON_KEY`)
+/// 2. Embedded fallback credentials for development/testing.
 ///
-/// NOTICE: `supabase_config.dart` is ignored by Git in `.gitignore` to keep
-/// your local credentials private and out of public repositories.
+/// NOTE: Never expose or use secret/service_role keys on client applications.
 class SupabaseConfig {
   SupabaseConfig._();
 
-  // 1. Build-time environment variable overrides (--dart-define)
+  // 1. Compile-time environment variables (must be `const`)
   static const String _envUrl = String.fromEnvironment('SUPABASE_URL');
-  static const String _envPublishableKey = String.fromEnvironment(
-    'SUPABASE_PUBLISHABLE_KEY',
-    defaultValue: String.fromEnvironment('SUPABASE_ANON_KEY'),
-  );
+  static const String _envPublishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  static const String _envAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-  // 2. Local fallback credentials
-  static const String _localUrl = 'YOUR_SUPABASE_PROJECT_URL';
-  static const String _localPublishableKey = 'YOUR_SUPABASE_ANON_KEY';
+  // 2. Placeholder fallback credentials
+  static const String _fallbackUrl = 'YOUR_SUPABASE_PROJECT_URL';
+  static const String _fallbackKey = 'YOUR_SUPABASE_ANON_KEY';
 
-  /// Raw URL from build environment or local file
-  static String get _rawUrl =>
-      _envUrl.trim().isNotEmpty ? _envUrl : _localUrl;
-
-  /// Normalized Supabase Project URL ensuring valid HTTPS format
+  /// Resolved, normalized Supabase Project URL
   static String get supabaseUrl {
-    final trimmed = _rawUrl.trim();
-    if (trimmed.isEmpty ||
-        trimmed == 'YOUR_SUPABASE_PROJECT_URL' ||
-        trimmed == 'YOUR_SUPABASE_PROJECT_URL_HERE') {
-      return '';
+    String url = _cleanString(_envUrl);
+    if (url.isEmpty || _isPlaceholder(url)) {
+      url = _fallbackUrl;
     }
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
+
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url.endsWith('/') ? url.substring(0, url.length - 1) : url;
     }
-    return 'https://$trimmed.supabase.co';
+    return 'https://$url.supabase.co';
   }
 
-  /// Supabase Publishable / Anon Client Key
+  /// Resolved Supabase Publishable / Anon Client Key
   static String get supabasePublishableKey {
-    if (_envPublishableKey.trim().isNotEmpty) {
-      return _envPublishableKey.trim();
+    String key = _cleanString(_envPublishableKey);
+    if (key.isEmpty || _isPlaceholder(key)) {
+      key = _cleanString(_envAnonKey);
     }
-    return _localPublishableKey.trim();
+    if (key.isEmpty || _isPlaceholder(key)) {
+      key = _fallbackKey;
+    }
+    return key;
   }
 
-  /// Backward-compatible alias for anonKey
+  /// Backward-compatible alias
   static String get supabaseAnonKey => supabasePublishableKey;
 
-  /// Whether valid credentials are configured
+  /// Check whether credentials are validly configured
   static bool get isConfigured {
     final url = supabaseUrl;
     final key = supabasePublishableKey;
     return url.isNotEmpty &&
         key.isNotEmpty &&
-        !url.contains('YOUR_SUPABASE') &&
-        !key.contains('YOUR_SUPABASE');
+        !_isPlaceholder(url) &&
+        !_isPlaceholder(key);
+  }
+
+  /// Safe diagnostic validation that reports status WITHOUT leaking secret/key values
+  static Map<String, dynamic> getDiagnosticStatus() {
+    final url = supabaseUrl;
+    final key = supabasePublishableKey;
+
+    final hasEnvUrl = _cleanString(_envUrl).isNotEmpty;
+    final hasEnvKey = _cleanString(_envPublishableKey).isNotEmpty || _cleanString(_envAnonKey).isNotEmpty;
+
+    return {
+      'isConfigured': isConfigured,
+      'hasUrl': url.isNotEmpty,
+      'urlSchemeValid': url.startsWith('https://'),
+      'hasKey': key.isNotEmpty,
+      'keyLength': key.length,
+      'keyPrefix': key.length >= 15 ? key.substring(0, 15) : 'invalid_length',
+      'source': (hasEnvUrl && hasEnvKey) ? 'dart-define environment' : 'fallback credentials',
+    };
+  }
+
+  static String _cleanString(String value) {
+    var trimmed = value.trim();
+    if (trimmed.length >= 2) {
+      if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+          (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+        trimmed = trimmed.substring(1, trimmed.length - 1).trim();
+      }
+    }
+    return trimmed;
+  }
+
+  static bool _isPlaceholder(String val) {
+    final upper = val.toUpperCase();
+    return upper.contains('YOUR_SUPABASE') ||
+        upper == 'UNDEFINED' ||
+        upper == 'NULL' ||
+        upper == 'EMPTY';
   }
 }
