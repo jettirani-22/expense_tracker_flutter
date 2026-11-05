@@ -48,6 +48,6 @@ app.*.map.json
 .widget_preview/
 
 # Local Environment and Configuration Secrets
-lib/config/supabase_config.dart
 .env
 *.env
+*.local.dart
